@@ -1,3 +1,10 @@
+# [1.6.0](https://github.com/diovanibmotta/skills-library/compare/v1.5.0...v1.6.0) (2026-12-08)
+
+
+### Features
+
+* **infra:** add access_log search to f5xc-waf-blocks ([c28bb0c](https://github.com/diovanibmotta/skills-library/commit/c28bb0c6e04c9a36aff90ae3f20314238e056c37))
+
 # [1.5.0](https://github.com/diovanibmotta/skills-library/compare/v1.4.0...v1.5.0) (2026-12-08)
 
 
