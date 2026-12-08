@@ -1,6 +1,6 @@
 # f5xc-waf-blocks
 
-Read-only inspection of WAF blocks in **F5 Distributed Cloud (F5XC / Volterra)**: list blocked security events, rank top IPs/signatures/paths/countries, filter by namespace, HTTP load balancer, domain or source IP, and export a consolidated **host × IP × rule** report (CSV/XLSX) with location, risk score and the rule that caused each block.
+Read-only inspection of **F5 Distributed Cloud (F5XC / Volterra)** WAF security events and access logs: list blocked events, rank top IPs/signatures/paths/countries, search requests and status codes in the **access log**, filter by namespace, HTTP load balancer, domain or source IP, and export a consolidated **host × IP × rule** report (CSV/XLSX) with location, risk score and the rule that caused each block.
 
 Typical use: understand why legitimate traffic is being blocked and build the evidence needed to request a WAF bypass (or to confirm a block is a real attack).
 
@@ -66,6 +66,8 @@ All commands are read-only (`GET` for namespaces/LBs, `POST` for the security-ev
 | `events` | Lists events, newest first: `time \| action \| ns \| authority \| vh_name \| src_ip \| country \| method \| path \| rsp_code \| sec_event_name \| signatures \| violations \| bot \| risk reasons`. |
 | `top` | Counts the top 10 values per field (`src_ip, vh_name, country, bot, risk, signatures, req_path, app_firewall_name` by default; any event key via `--by`). |
 | `report` | One row per (host, source IP, rule) as CSV, optionally XLSX. |
+| `access` | Searches the **access log** (`/access_logs`, one line per request served by the LB), newest first: `time \| rsp_code \| method \| authority \| path \| src_ip \| country \| rsp_code_details \| waf_action \| sec_event_type \| duration \| vh_name \| ns \| req_id`. |
+| `access-top` | Top 10 values per field over the fetched access-log sample (`rsp_code, authority, req_path, src_ip, country, rsp_code_details, method` by default). |
 
 Options:
 
@@ -77,6 +79,11 @@ Options:
 | `--lb` | Filter by `vh_name`. |
 | `--host` | Filter by `authority`, glob, comma-separated (`"*.example.com,api.example.org"`). Applied server-side (regex) and client-side. |
 | `--src-ip` | Filter by source IP. |
+| `--status` | `access`: response code(s) — `403`, `403,429`, class `4xx`/`5xx`, or regex such as `4..`. |
+| `--method` | `access`: HTTP method(s), comma-separated. |
+| `--path` | `access`: `req_path` glob(s), comma-separated (`'/api/*'`). |
+| `--req-id` | `access`: one request by id (the same id appears in WAF events). |
+| `--max-events` | `access --all`: abort if more requests match (default 20000). The access log has millions of lines per hour: always filter. |
 | `--limit` | Events per namespace per page (max 500). |
 | `--all` | Paginate via scroll until every event in the window is fetched. |
 | `--by` | Fields for `top`. |
@@ -101,8 +108,21 @@ python ~/.claude/skills/f5xc-waf-blocks/f5xc_waf.py report \
   --out waf.csv --xlsx waf.xlsx
 ```
 
+### Access log examples
+
+```bash
+D=~/.claude/skills/f5xc-waf-blocks/f5xc_waf.py
+python $D access -n <ns> --host "*.example.com" --status 5xx --hours 6
+python $D access -n <ns> --status 403,429 --method POST --path "/api/*"
+python $D access --req-id <uuid> --hours 24
+python $D access-top -n <ns> --host "*.example.com" --status 4xx,5xx --limit 500
+```
+
 ## Notes and limits
 
+- **WAF-blocked requests did not appear in the access log** (none of 8 blocked `req_id`s were found there; 5 of them had complete lists for the same IP/host). Use `events` for blocks and `access` for what the LB served; an empty `access` result does not mean "not blocked".
+- A 403 in the access log is not necessarily a WAF block: `rsp_code_details=ext_authz_denied` is an authorization/service-policy denial.
+- Heavy access-log queries can hit HTTP 504; the driver retries once, then asks to narrow the window or filters.
 - `top` aggregates the fetched sample; without `--all` it is capped at `--limit` per namespace. `total_hits` (stderr) is the real total.
 - `--all` over long windows is slow (minutes); run it in the background.
 - A WAF **bypass applies to all traffic** reaching the endpoint, not just your client. Request it only for signatures the application owner attested the app is not vulnerable to. This skill gathers evidence; it never changes WAF configuration.
@@ -111,4 +131,4 @@ python ~/.claude/skills/f5xc-waf-blocks/f5xc_waf.py report \
 
 ## Verification
 
-Exercised against a real tenant: `namespaces`, `lbs`, `events` (`--raw`, `--host`, `--all`), `top`, `report` (CSV and `--xlsx`). Not exercised: `--lb`, `--src-ip`, `--action all`.
+Exercised against a real tenant: `namespaces`, `lbs`, `events` (`--raw`, `--host`, `--all`), `top`, `report` (CSV and `--xlsx`), `access` (status code/list/class/regex, `--method`, `--path`, `--host`, `--lb`, `--req-id`, `--src-ip`, `--max-events` guard) and `access-top`. Not exercised: `--action all`, `access --all` below the guard.

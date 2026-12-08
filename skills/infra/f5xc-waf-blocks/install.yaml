@@ -1,6 +1,6 @@
 name: f5xc-waf-blocks
 version: 1.0.0
-description: Inspect WAF blocks in F5 Distributed Cloud (F5XC) — blocked events, top IPs/signatures, host/IP/rule reports in CSV/XLSX
+description: Inspect F5 Distributed Cloud (F5XC) WAF events and access logs — blocked events, top IPs/signatures, request/status-code search, host/IP/rule reports in CSV/XLSX
 category: infra
 trigger: /f5xc-waf-blocks
 author: diovanibmotta

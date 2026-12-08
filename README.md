@@ -51,7 +51,7 @@ Copy any skill file to `~/.claude/commands/` (global) or `.claude/commands/` (pr
 | [aws-architecture-review](skills/infra/aws-architecture-review/) | AWS Well-Architected review of a solution architecture — reliability/availability/fault tolerance and security first |
 | [setup-angular](skills/infra/setup-angular/) | Set up Node.js, Angular CLI, and project dependencies |
 | [terraform-iac](skills/infra/terraform-iac/) | Corporate Terraform conventions — file naming, state isolation per layer/component/cloud-provider, module docs, mandatory init/fmt/validate |
-| [f5xc-waf-blocks](skills/infra/f5xc-waf-blocks/) | Inspect F5 Distributed Cloud WAF blocks — events, top IPs/signatures, host x IP x rule report (CSV/XLSX) |
+| [f5xc-waf-blocks](skills/infra/f5xc-waf-blocks/) | Inspect F5 Distributed Cloud WAF events and access logs — blocks, top IPs/signatures, request/status-code search, host x IP x rule report (CSV/XLSX) |
 
 ## Contributing
 

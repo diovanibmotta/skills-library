@@ -27,13 +27,17 @@ def call(method, path, body=None, dry=False):
         sys.exit("ERROR: set F5XC_TOKEN")
     req = urllib.request.Request(url, data=data, method=method, headers={
         "Authorization": f"APIToken {tok}", "Content-Type": "application/json", "Accept": "application/json"})
-    try:
-        with urllib.request.urlopen(req, timeout=60) as r:
-            return json.loads(r.read() or b"{}")
-    except urllib.error.HTTPError as e:
-        raise RuntimeError(f"HTTP {e.code} on {method} {path}: {e.read().decode(errors='replace')[:400]}")
-    except urllib.error.URLError as e:
-        raise RuntimeError(f"Network/VPN/proxy error on {url}: {e.reason}")
+    for attempt in (1, 2):
+        try:
+            with urllib.request.urlopen(req, timeout=90) as r:
+                return json.loads(r.read() or b"{}")
+        except urllib.error.HTTPError as e:
+            if e.code in (502, 503, 504) and attempt == 1:
+                continue
+            hint = " (query too heavy: narrow --hours/--host/--status)" if e.code == 504 else ""
+            raise RuntimeError(f"HTTP {e.code} on {method} {path}: {e.read().decode(errors='replace')[:400]}{hint}")
+        except urllib.error.URLError as e:
+            raise RuntimeError(f"Network/VPN/proxy error on {url}: {e.reason}")
 
 
 def namespaces(dry=False):
@@ -41,40 +45,66 @@ def namespaces(dry=False):
     return [i["name"] for i in (r or {}).get("items", [])]
 
 
-def fetch_events(ns, a, dry=False):
+def glob_rx(items):
+    import re
+    return "|".join(re.escape(h).replace(r"\*", ".*") for h in items)
+
+
+def fetch_events(ns, a, dry=False, kind="waf"):
+    """kind='waf' -> app_security/events (WAF security events); kind='access' -> access_logs (every request)."""
     end = datetime.now(timezone.utc)
     start = end - timedelta(hours=a.hours)
-    labels = ['sec_event_type="waf_sec_event"']
-    if a.action != "all":
-        labels.append(f'action="{a.action}"')
+    path, key = ("/app_security/events", "events") if kind == "waf" else ("/access_logs", "logs")
+    labels = []
+    if kind == "waf":
+        labels.append('sec_event_type="waf_sec_event"')
+        if a.action != "all":
+            labels.append(f'action="{a.action}"')
+    else:
+        if a.status:
+            codes = [c.strip().lower() for c in a.status.split(",") if c.strip()]
+            if all(c.endswith("xx") for c in codes):
+                labels.append('rsp_code_class=~"' + "|".join(codes) + '"')
+            elif len(codes) == 1 and "." not in codes[0]:
+                labels.append(f'rsp_code="{codes[0]}"')
+            else:
+                labels.append('rsp_code=~"' + "|".join(codes) + '"')
+        if a.method:
+            labels.append(f'method=~"{a.method.upper().replace(",", "|")}"')
+        if a.path:
+            labels.append('req_path=~"' + glob_rx([x for x in a.path.split(",") if x]) + '"')
+        if a.req_id:
+            labels.append(f'req_id="{a.req_id}"')
     if a.lb:
         labels.append(f'vh_name="{a.lb}"')
     if a.src_ip:
         labels.append(f'src_ip="{a.src_ip}"')
     hosts = [h for h in (a.host or "").split(",") if h]
     if hosts:
-        import re
-        rx = "|".join(re.escape(h).replace(r"\*", ".*") for h in hosts)
-        labels.append('authority=~"' + rx + '"')
+        labels.append('authority=~"' + glob_rx(hosts) + '"')
     body = {"namespace": ns, "query": "{" + ", ".join(labels) + "}",
             "start_time": start.strftime("%Y-%m-%dT%H:%M:%SZ"),
             "end_time": end.strftime("%Y-%m-%dT%H:%M:%SZ"),
             "limit": a.limit, "scroll": bool(a.all)}
-    r = call("POST", f"/api/data/namespaces/{ns}/app_security/events", body, dry)
+    if kind == "access" and a.all and not dry:
+        first = call("POST", f"/api/data/namespaces/{ns}/access_logs", dict(body, scroll=False, limit=1))
+        if int(first.get("total_hits") or 0) > a.max_events:
+            raise RuntimeError(f"{first.get('total_hits')} matching requests > --max-events {a.max_events}; "
+                               "narrow with --host/--status/--path/--hours or raise --max-events")
+    r = call("POST", f"/api/data/namespaces/{ns}{path}", body, dry)
     if r is None:
         return 0, []
     evs, total = [], int(r.get("total_hits") or 0)
     while True:
-        for e in r.get("events", []):
+        for e in r.get(key, []):
             try:
                 evs.append(json.loads(e) if isinstance(e, str) else e)
             except ValueError:
                 pass
         sid = r.get("scroll_id")
-        if not (a.all and sid and r.get("events")) or len(evs) >= total:
+        if not (a.all and sid and r.get(key)) or len(evs) >= total:
             break
-        r = call("POST", f"/api/data/namespaces/{ns}/app_security/events/scroll",
-                 {"namespace": ns, "scroll_id": sid})
+        r = call("POST", f"/api/data/namespaces/{ns}{path}/scroll", {"namespace": ns, "scroll_id": sid})
     if hosts:
         import fnmatch
         evs = [e for e in evs if any(fnmatch.fnmatch((e.get("authority") or e.get("domain") or "").lower(), h.lower()) for h in hosts)]
@@ -94,6 +124,15 @@ def line(e, ns):
         e.get("country", ""), e.get("method", ""), (e.get("req_path") or "")[:80], e.get("rsp_code", ""),
         e.get("sec_event_name", ""), names(e.get("signatures")), names(e.get("violations")),
         (e.get("bot_info") or {}).get("name", ""), ",".join(e.get("req_risk_reasons") or [])])
+
+
+def access_line(e, ns):
+    dur = e.get("duration_with_no_data_tx_delay") or e.get("duration_with_data_tx_delay") or ""
+    return " | ".join(str(x) for x in [
+        e.get("time", ""), e.get("rsp_code", ""), e.get("method", ""), e.get("authority", ""),
+        (e.get("req_path") or "")[:100], e.get("src_ip", ""), e.get("country", ""),
+        e.get("rsp_code_details", ""), e.get("waf_action", ""), e.get("sec_event_type", ""), dur,
+        e.get("vh_name", ""), ns, e.get("req_id", "")])
 
 
 def rules_of(e):
@@ -255,7 +294,12 @@ def main():
 
 def _main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("cmd", choices=["namespaces", "lbs", "events", "top", "report"])
+    p.add_argument("cmd", choices=["namespaces", "lbs", "events", "top", "report", "access", "access-top"])
+    p.add_argument("--status", help="access: response code(s): 403 | 403,429 | 4xx | 5xx | 4.. (regex)")
+    p.add_argument("--method", help="access: HTTP method(s), comma-separated")
+    p.add_argument("--path", help="access: req_path glob(s), comma-separated (e.g. '/api/*')")
+    p.add_argument("--req-id", help="access: exact request id (same id appears in WAF events)")
+    p.add_argument("--max-events", type=int, default=20000, help="access --all: abort if more requests match (safety)")
     p.add_argument("-n", "--ns", default="all", help="namespace or 'all' (default)")
     p.add_argument("--hours", type=float, default=24)
     p.add_argument("--action", default="block", choices=["block", "allow", "report", "all"])
@@ -264,7 +308,7 @@ def _main():
     p.add_argument("--host", help="authority/domain, glob, comma-separated (e.g. '*.example.com,api.example.org')")
     p.add_argument("--all", action="store_true", help="paginate via scroll until all events are fetched")
     p.add_argument("--limit", type=int, default=200, help="events per namespace (max 500)")
-    p.add_argument("--by", default="src_ip,vh_name,country,bot,risk,signatures,req_path,app_firewall_name", help="fields for 'top'")
+    p.add_argument("--by", help="fields for 'top'/'access-top' (defaults per command)")
     p.add_argument("--out", default="waf-report.csv", help="CSV file written by 'report'")
     p.add_argument("--xlsx", help="also write 'report' as XLSX (Summary + Report sheets; needs openpyxl)")
     p.add_argument("--raw", action="store_true", help="print raw event JSON")
@@ -289,7 +333,7 @@ def _main():
     allev, total = [], 0
     for ns in nss:
         try:
-            t, evs = fetch_events(ns, a, a.dry_run)
+            t, evs = fetch_events(ns, a, a.dry_run, "access" if a.cmd.startswith("access") else "waf")
         except RuntimeError as ex:
             print(f"# {ns}: skipped ({ex})", file=sys.stderr)
             continue
@@ -299,7 +343,12 @@ def _main():
         allev += [(ns, e) for e in evs]
     if a.dry_run:
         return
-    print(f"# window={a.hours}h action={a.action} total_hits={total} sample={len(allev)}", file=sys.stderr)
+    what = f"status={a.status or '*'}" if a.cmd.startswith("access") else f"action={a.action}"
+    print(f"# window={a.hours}h {what} total_hits={total} sample={len(allev)}", file=sys.stderr)
+    if a.cmd == "access":
+        for ns, e in sorted(allev, key=lambda x: x[1].get("time", ""), reverse=True):
+            print(json.dumps(e) if a.raw else access_line(e, ns))
+        return
     if a.cmd == "events":
         for ns, e in sorted(allev, key=lambda x: x[1].get("time", ""), reverse=True):
             print(json.dumps(e) if a.raw else line(e, ns))
@@ -307,7 +356,9 @@ def _main():
     if a.cmd == "report":
         write_report(allev, a.out, a.xlsx)
         return
-    for f in a.by.split(","):
+    by = a.by or ("rsp_code,authority,req_path,src_ip,country,rsp_code_details,method" if a.cmd == "access-top"
+                  else "src_ip,vh_name,country,bot,risk,signatures,req_path,app_firewall_name")
+    for f in by.split(","):
         c = collections.Counter()
         for ns, e in allev:
             v = e.get(f)
