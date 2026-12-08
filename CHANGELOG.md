@@ -1,3 +1,10 @@
+# [1.5.0](https://github.com/diovanibmotta/skills-library/compare/v1.4.0...v1.5.0) (2026-12-08)
+
+
+### Features
+
+* **infra:** add f5xc-waf-blocks skill ([1abad9d](https://github.com/diovanibmotta/skills-library/commit/1abad9da966f6b968ab0f033000451eae08d95a2))
+
 # [1.4.0](https://github.com/diovanibmotta/skills-library/compare/v1.3.0...v1.4.0) (2026-07-15)
 
 
