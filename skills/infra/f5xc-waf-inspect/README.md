@@ -1,4 +1,4 @@
-# f5xc-waf-blocks
+# f5xc-waf-inspect
 
 Read-only inspection of **F5 Distributed Cloud (F5XC / Volterra)** WAF security events and access logs: list blocked events, rank top IPs/signatures/paths/countries, search requests and status codes in the **access log**, filter by namespace, HTTP load balancer, domain or source IP, and export a consolidated **host × IP × rule** report (CSV/XLSX) with location, risk score and the rule that caused each block.
 
@@ -7,7 +7,7 @@ Typical use: understand why legitimate traffic is being blocked and build the ev
 ## Trigger
 
 ```
-/f5xc-waf-blocks
+/f5xc-waf-inspect
 ```
 
 Also auto-loads on requests such as "see WAF blocks", "top blocked IPs", "investigate an F5XC false positive".
@@ -17,17 +17,17 @@ Also auto-loads on requests such as "see WAF blocks", "top blocked IPs", "invest
 The skill is a `SKILL.md` plus a Python driver. Copy both into the same folder:
 
 ```bash
-mkdir -p ~/.claude/skills/f5xc-waf-blocks
-cp f5xc-waf-blocks.md ~/.claude/skills/f5xc-waf-blocks/SKILL.md
-cp f5xc_waf.py        ~/.claude/skills/f5xc-waf-blocks/
+mkdir -p ~/.claude/skills/f5xc-waf-inspect
+cp f5xc-waf-inspect.md ~/.claude/skills/f5xc-waf-inspect/SKILL.md
+cp f5xc_waf.py        ~/.claude/skills/f5xc-waf-inspect/
 ```
 
 Windows (PowerShell):
 
 ```powershell
-New-Item -ItemType Directory -Force "$HOME\.claude\skills\f5xc-waf-blocks" | Out-Null
-Copy-Item f5xc-waf-blocks.md "$HOME\.claude\skills\f5xc-waf-blocks\SKILL.md"
-Copy-Item f5xc_waf.py        "$HOME\.claude\skills\f5xc-waf-blocks\"
+New-Item -ItemType Directory -Force "$HOME\.claude\skills\f5xc-waf-inspect" | Out-Null
+Copy-Item f5xc-waf-inspect.md "$HOME\.claude\skills\f5xc-waf-inspect\SKILL.md"
+Copy-Item f5xc_waf.py        "$HOME\.claude\skills\f5xc-waf-inspect\"
 ```
 
 Requirements: Python 3.8+ (stdlib only). `openpyxl` is optional, needed only for `--xlsx`.
@@ -103,7 +103,7 @@ Columns: `host, namespace, src_ip, country, city, asn_org, blocks, score_max, sc
 - The payload excerpt (`matching_info`) is deliberately **not** exported, since it can contain personal data.
 
 ```bash
-python ~/.claude/skills/f5xc-waf-blocks/f5xc_waf.py report \
+python ~/.claude/skills/f5xc-waf-inspect/f5xc_waf.py report \
   --hours 168 --all --host "*.example.com,api.example.org" \
   --out waf.csv --xlsx waf.xlsx
 ```
@@ -111,7 +111,7 @@ python ~/.claude/skills/f5xc-waf-blocks/f5xc_waf.py report \
 ### Access log examples
 
 ```bash
-D=~/.claude/skills/f5xc-waf-blocks/f5xc_waf.py
+D=~/.claude/skills/f5xc-waf-inspect/f5xc_waf.py
 python $D access -n <ns> --host "*.example.com" --status 5xx --hours 6
 python $D access -n <ns> --status 403,429 --method POST --path "/api/*"
 python $D access --req-id <uuid> --hours 24

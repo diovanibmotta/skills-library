@@ -3,9 +3,9 @@ description: Inspects F5 Distributed Cloud (F5XC / Volterra) WAF security events
 allowed-tools: Bash, Read
 ---
 
-# F5XC WAF — Blocks (read-only)
+# F5XC WAF — Inspect (security events + access log, read-only)
 
-Driver: `~/.claude/skills/f5xc-waf-blocks/f5xc_waf.py` (Python 3 stdlib; `openpyxl` only for `--xlsx`). It only issues read queries. Never print or echo the token.
+Driver: `~/.claude/skills/f5xc-waf-inspect/f5xc_waf.py` (Python 3 stdlib; `openpyxl` only for `--xlsx`). It only issues read queries. Never print or echo the token.
 
 ## Environment
 
@@ -19,7 +19,7 @@ If a variable is missing the driver aborts with a clear message. User-scope vari
 ## Usage
 
 ```bash
-D=~/.claude/skills/f5xc-waf-blocks/f5xc_waf.py
+D=~/.claude/skills/f5xc-waf-inspect/f5xc_waf.py
 python $D namespaces                          # list namespaces
 python $D lbs -n <ns>                         # HTTP LBs + vh_name for --lb
 python $D events --hours 24                   # blocks, all namespaces

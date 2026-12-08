@@ -1,23 +1,23 @@
-name: f5xc-waf-blocks
+name: f5xc-waf-inspect
 version: 1.0.0
 description: Inspect F5 Distributed Cloud (F5XC) WAF events and access logs — blocked events, top IPs/signatures, request/status-code search, host/IP/rule reports in CSV/XLSX
 category: infra
-trigger: /f5xc-waf-blocks
+trigger: /f5xc-waf-inspect
 author: diovanibmotta
 license: MIT
 
 install:
-  source: f5xc-waf-blocks.md
+  source: f5xc-waf-inspect.md
   files:
     - source: f5xc_waf.py
   destinations:
     global:
-      windows: "%USERPROFILE%\.claude\skills\f5xc-waf-blocks\SKILL.md"
-      unix: "~/.claude/skills/f5xc-waf-blocks/SKILL.md"
+      windows: "%USERPROFILE%\.claude\skills\f5xc-waf-inspect\SKILL.md"
+      unix: "~/.claude/skills/f5xc-waf-inspect/SKILL.md"
       files_dir:
-        windows: "%USERPROFILE%\.claude\skills\f5xc-waf-blocks\"
-        unix: "~/.claude/skills/f5xc-waf-blocks/"
-    local: ".claude/skills/f5xc-waf-blocks/SKILL.md"
+        windows: "%USERPROFILE%\.claude\skills\f5xc-waf-inspect\"
+        unix: "~/.claude/skills/f5xc-waf-inspect/"
+    local: ".claude/skills/f5xc-waf-inspect/SKILL.md"
 
 requirements:
   - name: python
